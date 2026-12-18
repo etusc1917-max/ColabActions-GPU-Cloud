@@ -8,6 +8,10 @@ permissions:
   contents: read
   issues: write
 
+concurrency:
+  group: colab-gpu-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   colab-gpu:
     name: Execute on Google Colab
@@ -22,6 +26,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -Eeuo pipefail
           gh --version
           gh auth status
 
@@ -39,12 +44,16 @@ jobs:
 
           URL=$(gh issue create \
             --title "COLAB_GPU_JOB" \
-            --body "COLAB_RUN_ID=${GITHUB_RUN_ID}" \
+            --body "COLAB_RUN_ID=${GITHUB_RUN_ID}
+          COLAB_REPOSITORY=${GITHUB_REPOSITORY}
+          COLAB_COMMIT=${GITHUB_SHA}
+          COLAB_STATUS=PENDING" \
             --label "colab-gpu-job")
 
           NUMBER="${URL##*/}"
 
           echo "issue_number=$NUMBER" >> "$GITHUB_OUTPUT"
+          echo "issue_url=$URL" >> "$GITHUB_OUTPUT"
 
           echo "Created Colab job: $NUMBER"
 
@@ -61,6 +70,7 @@ jobs:
 
             COMMENTS=$(gh api \
               "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}/comments" \
+              --paginate \
               --jq '.[].body' || true)
 
             if grep -q "COLAB_RESULT:SUCCESS" <<< "$COMMENTS"; then
@@ -75,9 +85,8 @@ jobs:
               exit 1
             fi
 
-            echo "Waiting... $attempt/180"
+            echo "Waiting for Colab... $attempt/180"
             sleep 10
-
           done
 
           echo "ERROR: Colab worker timeout."
@@ -85,7 +94,10 @@ jobs:
 
       - name: Final diagnostics
         if: always()
+        env:
+          ISSUE_URL: ${{ steps.job.outputs.issue_url }}
         run: |
           echo "Repository: $GITHUB_REPOSITORY"
           echo "Run ID: $GITHUB_RUN_ID"
+          echo "Issue: $ISSUE_URL"
           echo "Colab job finished."
