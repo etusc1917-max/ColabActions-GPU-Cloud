@@ -1,1 +1,2 @@
-google-colab-cli
+
+requests>=2.31.0
