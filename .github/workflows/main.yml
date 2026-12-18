@@ -6,43 +6,86 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
-  setup-colab:
-    name: Prepare Google Colab CLI
+  colab-gpu:
+    name: Execute on Google Colab
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-
-      - name: Install Google Colab CLI
+      - name: Prepare GitHub CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          uv tool install google-colab-cli
+          gh --version
+          gh auth status
 
-      - name: Check CLI version
+      - name: Create Colab job
+        id: job
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          colab version
+          set -Eeuo pipefail
 
-      - name: Check CLI commands
+          gh label create colab-gpu-job \
+            --color "0E8A16" \
+            --description "Google Colab GPU job" \
+            --force
+
+          URL=$(gh issue create \
+            --title "COLAB_GPU_JOB" \
+            --body "COLAB_RUN_ID=${GITHUB_RUN_ID}" \
+            --label "colab-gpu-job")
+
+          NUMBER="${URL##*/}"
+
+          echo "issue_number=$NUMBER" >> "$GITHUB_OUTPUT"
+
+          echo "Created Colab job: $NUMBER"
+
+      - name: Wait for Google Colab
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ steps.job.outputs.issue_number }}
         run: |
-          colab help
+          set -Eeuo pipefail
 
-      - name: System diagnostics
+          echo "Waiting for Colab worker..."
+
+          for attempt in $(seq 1 180); do
+
+            COMMENTS=$(gh api \
+              "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}/comments" \
+              --jq '.[].body' || true)
+
+            if grep -q "COLAB_RESULT:SUCCESS" <<< "$COMMENTS"; then
+              echo "Colab GPU execution successful!"
+              echo "$COMMENTS"
+              exit 0
+            fi
+
+            if grep -q "COLAB_RESULT:FAIL" <<< "$COMMENTS"; then
+              echo "Colab execution failed."
+              echo "$COMMENTS"
+              exit 1
+            fi
+
+            echo "Waiting... $attempt/180"
+            sleep 10
+
+          done
+
+          echo "ERROR: Colab worker timeout."
+          exit 1
+
+      - name: Final diagnostics
+        if: always()
         run: |
-          echo "===== SYSTEM ====="
-          uname -a
-          python3 --version
-
-          echo "===== NVIDIA GPU ON GITHUB ====="
-          if command -v nvidia-smi; then
-            nvidia-smi
-          else
-            echo "GitHub runner has no NVIDIA GPU."
-          fi
-
-          echo "===== COLAB CLI READY ====="
+          echo "Repository: $GITHUB_REPOSITORY"
+          echo "Run ID: $GITHUB_RUN_ID"
+          echo "Colab job finished."
