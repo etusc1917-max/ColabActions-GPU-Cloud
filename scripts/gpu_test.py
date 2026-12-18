@@ -1,85 +1,79 @@
 
-import os
 import sys
 import platform
 import subprocess
 import datetime
 
-LOG = "gpu-diagnostics.txt"
+def main():
+    print("=" * 50)
+    print("COLABACTIONS GPU CLOUD")
+    print("=" * 50)
 
-def log(message):
-    print(message, flush=True)
-    with open(LOG, "a", encoding="utf-8") as f:
-        f.write(message + "\n")
+    print("Date:", datetime.datetime.now())
+    print("System:", platform.platform())
+    print("Python:", sys.version)
 
-def command(cmd):
+    print("\n[1] NVIDIA GPU")
+
     try:
         result = subprocess.run(
-            cmd,
+            ["nvidia-smi"],
             capture_output=True,
             text=True,
             timeout=30
         )
-        log(result.stdout or result.stderr)
-        return result.returncode == 0
-    except Exception as e:
-        log(f"ERROR: {e}")
-        return False
 
-def main():
-    log("================================")
-    log(" COLABACTIONS GPU DIAGNOSTICS")
-    log("================================")
+        print(result.stdout or result.stderr)
 
-    log(f"Date: {datetime.datetime.now()}")
-    log(f"Python: {sys.version}")
-    log(f"System: {platform.platform()}")
+    except Exception as error:
+        print("NVIDIA diagnostic:", error)
 
-    log("\n[1] NVIDIA GPU")
-
-    gpu_available = command(["nvidia-smi"])
-
-    log("\n[2] CUDA / PyTorch")
+    print("\n[2] PYTORCH")
 
     try:
         import torch
 
-        log(f"PyTorch: {torch.__version__}")
-        log(f"CUDA available: {torch.cuda.is_available()}")
+        print("PyTorch:", torch.__version__)
+        print("CUDA available:", torch.cuda.is_available())
 
-        if torch.cuda.is_available():
-            log(f"GPU: {torch.cuda.get_device_name(0)}")
-            log(
-                f"Memory: "
-                f"{torch.cuda.get_device_properties(0).total_memory / 1024**3:.2f} GB"
-            )
+        if not torch.cuda.is_available():
+            print("ERROR: No CUDA GPU available.")
+            return 2
 
-            x = torch.rand(
-                (1024, 1024),
-                device="cuda"
-            )
+        print("GPU:", torch.cuda.get_device_name(0))
 
-            y = torch.matmul(x, x)
-            torch.cuda.synchronize()
+        memory = (
+            torch.cuda.get_device_properties(0).total_memory
+            / 1024**3
+        )
 
-            log("GPU MATRIX TEST: SUCCESS")
-            log(f"Result shape: {tuple(y.shape)}")
-        else:
-            log("No CUDA GPU detected by PyTorch.")
+        print(f"GPU memory: {memory:.2f} GB")
 
-    except ImportError:
-        log("PyTorch is not installed.")
-        sys.exit(2)
+        print("\n[3] GPU COMPUTATION")
 
-    except Exception as e:
-        log(f"PYTORCH ERROR: {e}")
-        sys.exit(1)
+        a = torch.rand(
+            (2048, 2048),
+            device="cuda"
+        )
 
-    log("\n[3] NVIDIA diagnostic")
-    if not gpu_available:
-        log("nvidia-smi unavailable or no NVIDIA GPU detected.")
+        b = torch.rand(
+            (2048, 2048),
+            device="cuda"
+        )
 
-    log("\nDIAGNOSTICS COMPLETED")
+        result = torch.matmul(a, b)
+        torch.cuda.synchronize()
+
+        print("Matrix calculation: SUCCESS")
+        print("Output shape:", tuple(result.shape))
+
+        print("\nCOLABACTIONS GPU TEST: SUCCESS")
+        return 0
+
+    except Exception as error:
+        print("GPU ERROR:", repr(error))
+        return 1
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
