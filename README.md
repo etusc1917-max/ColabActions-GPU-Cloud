@@ -1,31 +1,36 @@
 
-# ColabActions GPU Cloud
+# ColabActions GPU Cloud v0.3
 
-Experimental integration between GitHub Actions
-and Google Colab remote GPU runtimes.
+GitHub Actions + Google Colab GPU integration.
 
-## Features
+## Architecture
 
-- Remote Colab execution
-- GPU allocation requests
-- NVIDIA diagnostics
-- CUDA detection
-- PyTorch matrix test
-- Workflow logs
-- Automated runtime cleanup
+- GitHub Actions: workflow orchestration.
+- Google Colab: remote Python execution.
+- GPU: CUDA acceleration when available.
+- GitHub Issues: task queue and result reporting.
+- Python: GPU diagnostics.
+
+## Installation
+
+1. Create the GitHub repository.
+2. Add the workflow.
+3. Add scripts/gpu_test.py.
+4. Create the Colab worker notebook.
+5. Configure GH_TOKEN and GH_REPO in Colab Secrets.
+6. Start the Colab worker.
+7. Execute the GitHub Actions workflow.
 
 ## Execution
 
-1. Open GitHub Actions.
-2. Select ColabActions GPU Cloud.
-3. Click Run workflow.
-4. Select the requested GPU.
-5. Inspect the execution logs.
+GitHub Actions creates a job.
+Colab receives the job.
+Colab executes the GPU test.
+Colab reports the result to GitHub.
 
-## Important
+## Limitations
 
-GPU availability depends on Google Colab
-account eligibility, quotas and capacity.
-
-GitHub Actions does not provide the GPU.
-The computation takes place on Colab.
+The Colab runtime must remain connected.
+GPU allocation depends on account eligibility
+and available resources.
+GitHub Actions cannot guarantee GPU access.
